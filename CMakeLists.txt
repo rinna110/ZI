@@ -15,6 +15,9 @@ qt_add_executable(ZastitaInformacija
     gui/mainwindow.h
     gui/mainwindow.cpp
     algorithms/bifid.cpp
+    algorithms/bifid.h
+    algorithms/rc6.h
+    algorithms/rc6.cpp
     network/tcpserver.cpp
     network/tcpserver.h
     network/tcpclient.cpp
