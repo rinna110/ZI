@@ -15,6 +15,7 @@
 
 #include "../algorithms/rc6.h"
 #include "../algorithms/bifid.h"
+#include "../algorithms/sha1.h"
 
 MainWindow::MainWindow(QWidget* parent)
     : QMainWindow(parent),
@@ -60,8 +61,7 @@ MainWindow::MainWindow(QWidget* parent)
         if (!regex.match(keyText).hasMatch())
             return false;
 
-        QByteArray keyBytes = QByteArray::fromHex(
-            keyText.toLatin1());
+        QByteArray keyBytes = QByteArray::fromHex(keyText.toLatin1());
 
         return generateRc6Key(keyBytes, rc6Key);
         };
@@ -186,89 +186,85 @@ MainWindow::MainWindow(QWidget* parent)
     auto processReceivedData = [chatDisplay, getRc6Key]
     (const QByteArray& data) {
 
-        if (data.isEmpty())
+        //paket sadrzi
+        //1 bajt oznake algoritma + 20 bajtova SHA1 hash-a
+        if (data.size() < 21)
         {
-            chatDisplay->append("Greska: Primljen je prazan paket.");
+            chatDisplay->append("Primljen je neispravan paket.");
             return;
         }
 
-        // Prvi bajt odredjuje algoritam
+        //prvi bajt oznacava algoritam
         quint8 algorithmId = static_cast<quint8>(static_cast<unsigned char>(data.at(0)));
 
-        // Ostatak paketa sadrzi sifrovane podatke
-        QByteArray payload = data.mid(1);
+        //sledecih 20 bajtova je SHA1 hash
+        QByteArray receivedHash = data.mid(1, 20);
 
-        // BIFID
+        // ostatak paketa je sifrovani sadrzaj
+        QByteArray encryptedData = data.mid(21);
+
+        QByteArray computedHash = computeSha1(encryptedData);
+
+        //provera integriteta
+        if (computedHash != receivedHash)
+        {
+            chatDisplay->append("Greska: Integritet poruke nije validan (SHA1 hash se ne poklapa).");
+            return;
+        }
+
+        chatDisplay->append("SHA1 provera: USPESNA");
+        
+        //BIFID
         if (algorithmId == 1)
         {
-            QString encrypted = QString::fromLatin1(payload);
+			QString encryptedLetters = QString::fromLatin1(encryptedData);
+			QString decryptedLetters = decryptBifid(encryptedLetters);
+			QByteArray decryptedBytes;
+			if (!decodeLettersToBytes(decryptedLetters, decryptedBytes))
+			{
+				chatDisplay->append("Greska: Bifid dekriptovanje nije uspelo.");
+				return;
+			}
+			QString message = QString::fromUtf8(decryptedBytes);
+			chatDisplay->append("Primljena poruka (Bifid): " + encryptedLetters);
 
-            QString decrypted = decryptBifid(encrypted);
-
-            QByteArray decodedBytes;
-
-            bool success = decodeLettersToBytes(decrypted, decodedBytes);
-
-            if (!success)
-            {
-                chatDisplay->append("Greska: Bifid desifrovanje nije uspelo.");
-                return;
-            }
-
-            QString originalMessage = QString::fromUtf8(decodedBytes);
-
-            chatDisplay->append("Primljena sifrovana poruka (Bifid): " + encrypted);
-
-            chatDisplay->append("Desifrovana poruka: " +(originalMessage.isEmpty() ? "[prazna poruka]": originalMessage));
+			chatDisplay->append("Desifrovana poruka (Bifid): " + message);
         }
-
-        // RC6 - OFB
-        else if (algorithmId == 2)
-        {
-            // Paket mora da sadrzi oznaku algoritma i IV
-            if (payload.size() < 16)
-            {
-                chatDisplay->append("Greska: RC6-OFB paket je neispravan.");
-                return;
-            }
-
-            Rc6Key rc6Key;
-
-            if (!getRc6Key(rc6Key))
-            {
-                chatDisplay->append("Greska: Unesite ispravan RC6 kljuc.");
-                return;
-            }
-
-            // Prvih 16 bajtova predstavljaju IV
-            QByteArray iv = payload.left(16);
-
-            // Ostatak predstavljaju sifrovani podaci
-            QByteArray encryptedBytes = payload.mid(16);
-
-            QByteArray decryptedBytes;
-
-            bool success = processRc6OFB(encryptedBytes,rc6Key,iv,decryptedBytes);
-
-            if (!success)
-            {
-                chatDisplay->append("Greska: RC6-OFB desifrovanje nije uspelo.");
-                return;
-            }
-
-            QString originalMessage = QString::fromUtf8(decryptedBytes);
-
-            chatDisplay->append("Primljena RC6-OFB poruka: " +encryptedBytes.toHex());
-
-            chatDisplay->append("Desifrovana poruka: "+ (originalMessage.isEmpty() ? "[prazna poruka]": originalMessage));
-        }
-
+		//RC6 - OFB
+		else if (algorithmId == 2)
+		{   
+			//mora da sadrzi barem 16 bajtova IV-a + sifrovane podatke
+			if (encryptedData.size() < 16)
+			{
+				chatDisplay->append("Greska: Primljen paket je neispravan za RC6-OFB.");
+				return;
+			}
+			//prvih 16 bajtova je IV, ostatak su sifrovani podaci
+			QByteArray iv = encryptedData.left(16);
+			QByteArray actualEncryptedData = encryptedData.mid(16);
+			Rc6Key rc6Key;
+			if (!getRc6Key(rc6Key))
+			{
+				chatDisplay->append("Greska: Unesite kljuc od 32 heksadecimalna karaktera.");
+				return;
+			}
+			QByteArray decryptedBytes;
+			bool success = processRc6OFB(actualEncryptedData, rc6Key, iv, decryptedBytes);
+			if (!success)
+			{
+				chatDisplay->append("Greska: RC6-OFB dekriptovanje nije uspelo.");
+				return;
+			}
+			QString message = QString::fromUtf8(decryptedBytes);
+			chatDisplay->append("Primljena poruka (RC6-OFB): " + actualEncryptedData.toHex());
+			chatDisplay->append("Desifrovana poruka (RC6-OFB): " + message);
+		}
         else
         {
-            chatDisplay->append("Greska: Nepoznat algoritam.");
+            chatDisplay->append("Greska: Nepoznat algoritam za dekriptovanje.");
         }
-        };
 
+        };
     // Obrada podataka primljenih preko servera
     connect(&tcpServer, &TcpServer::dataReceived, this,
         [processReceivedData](const QByteArray& data) {
@@ -293,29 +289,23 @@ MainWindow::MainWindow(QWidget* parent)
 
         QByteArray originalBytes = message.toUtf8();
 
-        QString selectedAlgorithm =
-            algorithmCombo->currentText();
+        QString selectedAlgorithm = algorithmCombo->currentText();
 
-        QByteArray packet;
+        //sifrovan sadrzaj
+        QByteArray encryptedPayload;
 
         // BIFID
         if (selectedAlgorithm == "Bifid")
         {
-            QString encodedLetters =
-                encodeBytesToLetters(originalBytes);
+            QString encodedLetters = encodeBytesToLetters(originalBytes);
 
-            QString encrypted =
-                encryptBifid(encodedLetters);
+            QString encrypted = encryptBifid(encodedLetters);
 
-            QByteArray encryptedBytes =
-                encrypted.toLatin1();
+            QByteArray encryptedBytes = encrypted.toLatin1();
 
-            // Oznaka 1 oznacava Bifid
-            packet.append(char(1));
-            packet.append(encryptedBytes);
+            encryptedPayload = encryptedBytes;
 
-            chatDisplay->append(
-                "Sifrovano (Bifid): " + encrypted);
+            chatDisplay->append("Sifrovano (Bifid): " + encrypted);
         }
 
         // RC6 - OFB
@@ -325,8 +315,7 @@ MainWindow::MainWindow(QWidget* parent)
 
             if (!getRc6Key(rc6Key))
             {
-                chatDisplay->append(
-                    "Greska: Unesite kljuc od 32 heksadecimalna karaktera.");
+                chatDisplay->append("Greska: Unesite kljuc od 32 heksadecimalna karaktera.");
                 return;
             }
 
@@ -336,35 +325,46 @@ MainWindow::MainWindow(QWidget* parent)
 
             QByteArray encryptedBytes;
 
-            bool success = processRc6OFB(
-                originalBytes,
-                rc6Key,
-                iv,
-                encryptedBytes);
+            bool success = processRc6OFB(originalBytes,rc6Key,iv,encryptedBytes);
 
             if (!success)
             {
-                chatDisplay->append(
-                    "Greska: RC6-OFB sifrovanje nije uspelo.");
+                chatDisplay->append("Greska: RC6-OFB sifrovanje nije uspelo.");
                 return;
             }
 
-            // Oznaka 2 oznacava RC6-OFB
+			//payload sadrzi IV + sifrovane podatke
+			encryptedPayload = iv + encryptedBytes;
+
+            chatDisplay->append("Sifrovano (RC6-OFB): " + encryptedBytes.toHex());
+
+            chatDisplay->append("IV: " + iv.toHex());
+        }
+        else
+		{
+			chatDisplay->append("Greska: Nepoznat algoritam za sifrovanje.");
+			return;
+		}
+
+		//racunanje SHA1 hasha sifrovanog sadrzaja
+		QByteArray sha1Hash = computeSha1(encryptedPayload);
+
+		chatDisplay->append("SHA1 hash sifrovanog sadrzaja: " + sha1Hash.toHex());
+
+		//formiranje paketa: 1 bajt oznake algoritma + 20 bajtova SHA1 hash-a + sifrovani sadrzaj
+        QByteArray packet;
+
+        // Oznaka algoritma
+        if (selectedAlgorithm == "Bifid")
+            packet.append(char(1));
+        else
             packet.append(char(2));
 
-            // Dodajemo IV
-            packet.append(iv);
+        // Dodavanje SHA-1 hash-a
+        packet.append(sha1Hash);
 
-            // Dodajemo sifrovane podatke
-            packet.append(encryptedBytes);
-
-            chatDisplay->append(
-                "Sifrovano (RC6-OFB): " +
-                encryptedBytes.toHex());
-
-            chatDisplay->append(
-                "IV: " + iv.toHex());
-        }
+        // Dodavanje sifrovanog sadrzaja
+        packet.append(encryptedPayload);
 
         // Slanje preko aktivne TCP konekcije
         bool sent = tcpClient.sendData(packet);
@@ -374,16 +374,11 @@ MainWindow::MainWindow(QWidget* parent)
 
         if (!sent)
         {
-            chatDisplay->append(
-                "Greska: Nema aktivne TCP konekcije.");
+            chatDisplay->append("Greska: Nema aktivne TCP konekcije.");
             return;
         }
 
-        chatDisplay->append(
-            "Poslata poruka: " +
-            (message.isEmpty()
-                ? "[prazna poruka]"
-                : message));
+        chatDisplay->append("Poslata poruka: " + (message.isEmpty() ? "[prazna poruka]" : message));
 
         messageInput->clear();
         };

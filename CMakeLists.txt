@@ -1,3 +1,4 @@
+
 cmake_minimum_required(VERSION 3.21)
 
 project(ZastitaInformacija LANGUAGES CXX)
@@ -10,14 +11,17 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets Network)
 
 qt_standard_project_setup()
 
+# Glavna GUI aplikacija
 qt_add_executable(ZastitaInformacija
     main.cpp
+
     gui/mainwindow.h
     gui/mainwindow.cpp
+
     algorithms/bifid.cpp
-    algorithms/bifid.h
-    algorithms/rc6.h
     algorithms/rc6.cpp
+    algorithms/sha1.cpp
+
     network/tcpserver.cpp
     network/tcpserver.h
     network/tcpclient.cpp
@@ -27,4 +31,15 @@ qt_add_executable(ZastitaInformacija
 
 target_link_libraries(ZastitaInformacija
     PRIVATE Qt6::Widgets Qt6::Network
+)
+
+# Poseban SHA-1 test
+qt_add_executable(TestSHA1
+    tests/test_sha1.cpp
+    algorithms/sha1.cpp
+    algorithms/sha1.h
+)
+
+target_link_libraries(TestSHA1
+    PRIVATE Qt6::Core
 )
