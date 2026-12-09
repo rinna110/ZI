@@ -81,3 +81,11 @@ bool TcpServer::sendData(const QByteArray& data)
 
     return clientSocket->write(packet) == packet.size();
 }
+
+qint64 TcpServer::bytesToWrite() const
+{
+    if (!clientSocket)
+        return 0;
+
+    return clientSocket->bytesToWrite();
+}

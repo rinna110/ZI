@@ -47,3 +47,8 @@ void TcpClient::readData()
         emit dataReceived(data);
     }
 }
+
+qint64 TcpClient::bytesToWrite() const
+{
+    return socket->bytesToWrite();
+}

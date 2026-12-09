@@ -16,6 +16,8 @@ public:
     void stopServer();
     bool sendData(const QByteArray& data);
 
+    qint64 bytesToWrite() const;
+
 signals:
     void clientConnected(QTcpSocket* socket);
     void clientDisconnected();

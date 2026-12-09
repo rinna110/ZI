@@ -16,6 +16,8 @@ public:
 
     bool sendData(const QByteArray& data);
 
+    qint64 bytesToWrite() const;
+
 signals:
     void connected();
     void disconnected();
