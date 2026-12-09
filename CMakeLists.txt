@@ -22,6 +22,9 @@ qt_add_executable(ZastitaInformacija
     algorithms/rc6.cpp
     algorithms/sha1.cpp
 
+    files/filetransfer.h
+    files/filetransfer.cpp
+
     network/tcpserver.cpp
     network/tcpserver.h
     network/tcpclient.cpp
@@ -41,5 +44,38 @@ qt_add_executable(TestSHA1
 )
 
 target_link_libraries(TestSHA1
+    PRIVATE Qt6::Core
+)
+
+# Testiranje razmene datoteka
+qt_add_executable(TestFileTransfer
+    tests/test_filetransfer.cpp
+
+    files/filetransfer.cpp
+    files/filetransfer.h
+
+    algorithms/bifid.cpp
+    algorithms/bifid.h
+
+    algorithms/rc6.cpp
+    algorithms/rc6.h
+
+    algorithms/sha1.cpp
+    algorithms/sha1.h
+)
+
+target_link_libraries(TestFileTransfer
+    PRIVATE Qt6::Core
+)
+
+# Testiranje RC6 algoritma
+qt_add_executable(TestRC6
+    tests/test_rc6.cpp
+
+    algorithms/rc6.cpp
+    algorithms/rc6.h
+)
+
+target_link_libraries(TestRC6
     PRIVATE Qt6::Core
 )
