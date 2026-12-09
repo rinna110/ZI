@@ -114,7 +114,110 @@ int main()
             return 1;
         }
     }
+    // Test 5: RC6-OFB obrada podataka u delovima
 
+    QByteArray chunkTestData;
+
+    // Formiramo ulaz od 53 bajta
+    for (int i = 0; i < 53; i++)
+    {
+        chunkTestData.append(static_cast<char>(i));
+    }
+
+    // Prvo sifrujemo celu poruku odjednom
+    QByteArray encryptedWhole;
+
+    if (!processRc6OFB(chunkTestData, key, iv, encryptedWhole))
+    {
+        qDebug() << "GRESKA PRI SIFROVANJU CELOG ULAZA!";
+        return 1;
+    }
+
+    // Sada sifrujemo isti ulaz u delovima
+    Rc6OFBState encryptState;
+
+    if (!initializeRc6OFB(encryptState, iv))
+    {
+        qDebug() << "GRESKA PRI INICIJALIZACIJI RC6-OFB STANJA!";
+        return 1;
+    }
+
+    QByteArray encryptedChunks;
+
+    int encryptionChunks[] = { 10, 15, 28 };
+    int offset = 0;
+
+    for (int i = 0; i < 3; i++)
+    {
+        QByteArray inputChunk =
+            chunkTestData.mid(offset, encryptionChunks[i]);
+
+        QByteArray encryptedChunk;
+
+        if (!processRc6OFBChunk(
+            inputChunk, key, encryptState, encryptedChunk))
+        {
+            qDebug() << "GRESKA PRI SIFROVANJU DELA!";
+            return 1;
+        }
+
+        encryptedChunks.append(encryptedChunk);
+        offset += encryptionChunks[i];
+    }
+
+    qDebug() << "\nTest 5 - RC6-OFB sifrovanje u delovima:";
+    qDebug() << "Sifrovanje cele poruke:" << encryptedWhole.toHex();
+    qDebug() << "Sifrovanje u delovima:" << encryptedChunks.toHex();
+
+    if (encryptedWhole != encryptedChunks)
+    {
+        qDebug() << "TEST NIJE USPESAN - REZULTATI SE RAZLIKUJU!";
+        return 1;
+    }
+
+    qDebug() << "SIFROVANJE U DELOVIMA: USPESNO!";
+
+    // Desifrovanje sifrovanih podataka u drugacijim delovima
+    Rc6OFBState decryptState;
+
+    if (!initializeRc6OFB(decryptState, iv))
+    {
+        qDebug() << "GRESKA PRI INICIJALIZACIJI STANJA ZA DESIFROVANJE!";
+        return 1;
+    }
+
+    QByteArray decryptedChunks;
+
+    int decryptionChunks[] = { 7, 16, 3, 27 };
+    offset = 0;
+
+    for (int i = 0; i < 4; i++)
+    {
+        QByteArray inputChunk =
+            encryptedChunks.mid(offset, decryptionChunks[i]);
+
+        QByteArray decryptedChunk;
+
+        if (!processRc6OFBChunk(
+            inputChunk, key, decryptState, decryptedChunk))
+        {
+            qDebug() << "GRESKA PRI DESIFROVANJU DELA!";
+            return 1;
+        }
+
+        decryptedChunks.append(decryptedChunk);
+        offset += decryptionChunks[i];
+    }
+
+    qDebug() << "Desifrovani podaci:" << decryptedChunks.toHex();
+
+    if (decryptedChunks != chunkTestData)
+    {
+        qDebug() << "TEST NIJE USPESAN - PODACI NISU VRACENI!";
+        return 1;
+    }
+
+    qDebug() << "DESIFROVANJE U DELOVIMA: USPESNO!";
     qDebug() << "SVI RC6-OFB TESTOVI USPESNI!";
 
     qDebug() << "RC6 TEST USPESAN!";

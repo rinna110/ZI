@@ -56,5 +56,27 @@ int main(int argc, char* argv[])
         qDebug() << "REZULTAT: USPESAN";
 
 
+    // Test 4: Inkrementalna obrada podataka
+    Sha1Context context;
+
+    initializeSha1(context);
+
+    updateSha1(context, "Ovo je ");
+    updateSha1(context, "jedan ");
+    updateSha1(context, "test.");
+
+    QByteArray incrementalResult = finalizeSha1(context);
+
+    QByteArray normalResult = computeSha1("Ovo je jedan test.");
+
+    qDebug() << "\nTest 4 - Inkrementalna obrada:";
+    qDebug() << "Dobijeno: " << incrementalResult.toHex();
+    qDebug() << "Ocekivano:" << normalResult.toHex();
+
+    if (incrementalResult != normalResult)
+        qDebug() << "REZULTAT: NEUSPESAN";
+    else
+        qDebug() << "REZULTAT: USPESAN";
+
     return 0;
 }
