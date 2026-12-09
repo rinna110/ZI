@@ -297,6 +297,75 @@ bool processRc6OFB(const QByteArray& input,const Rc6Key& key,const QByteArray& i
     return true;
 }
 
+
+// Inicijalizacija RC6-OFB stanja
+bool initializeRc6OFB(Rc6OFBState& state, const QByteArray& iv)
+{
+    if (iv.size() != 16)
+        return false;
+
+    state.feedback = iv;
+    state.streamBlock.clear();
+    state.streamOffset = 16;
+
+    return true;
+}
+
+// Obrada jednog dela podataka uz cuvanje stanja
+bool processRc6OFBChunk(
+    const QByteArray& input,
+    const Rc6Key& key,
+    Rc6OFBState& state,
+    QByteArray& output
+)
+{
+    output.clear();
+
+    // Provera kljuca i stanja
+    if (!key.valid ||
+        key.roundKeys.size() != 44 ||
+        state.feedback.size() != 16 ||
+        state.streamOffset < 0 ||
+        state.streamOffset > 16)
+    {
+        return false;
+    }
+
+    output.resize(input.size());
+
+    // Obrada podataka bajt po bajt
+    for (qsizetype i = 0; i < input.size(); ++i)
+    {
+        // Ako je prethodni blok potrosen, generisemo novi
+        if (state.streamOffset == 16)
+        {
+            state.streamBlock = encryptRc6Block(state.feedback, key);
+
+            if (state.streamBlock.size() != 16)
+            {
+                output.clear();
+                return false;
+            }
+
+            // Sledeci feedback je upravo generisani blok
+            state.feedback = state.streamBlock;
+
+            state.streamOffset = 0;
+        }
+
+        unsigned char inputByte = static_cast<unsigned char>(input[i]);
+
+        unsigned char streamByte = static_cast<unsigned char>(state.streamBlock[state.streamOffset]);
+
+        // XOR operacija
+        output[i] = static_cast<char>(inputByte ^ streamByte);
+
+        state.streamOffset++;
+    }
+
+    return true;
+}
+
 void generateRc6IV(QByteArray& iv)
 {
     iv.resize(16);
